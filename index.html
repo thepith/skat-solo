@@ -695,6 +695,7 @@ const Skat = (() => {
     let a = "", b = "";
     if (S.phase === "bid") { a = "Reizen"; b = "Du bist " + (S.dealer === 0 ? "Geber, also Hinterhand" : seat(0)) + (S.say[0] ? " · du: " + S.say[0] : ""); }
     else if (S.phase === "skat" || S.phase === "drop") { a = S.decl === 0 ? "Du spielst allein" : NAMES[S.decl] + " spielt allein"; b = "Gereizt: " + S.bid.val; }
+    else if (!S.game) { a = "Eingepasst"; b = "Niemand wollte spielen."; }
     else { a = gname(S.game); b = (S.decl === 0 ? "Du spielst allein" : NAMES[S.decl] + " gegen dich und " + NAMES[3 - S.decl]) + " · gereizt " + S.bid.val; }
     if (S.phase === "play" && K.turn(S) === 0) a += " – du bist dran";
     if (ui.msg) b = ui.msg; if (!storeOk) b = "Achtung: Der Browser speichert den Spielstand gerade nicht.";
@@ -739,6 +740,7 @@ const Skat = (() => {
       if (S.phase === "drop") return choose(false); if (ui.hand) return choose(true);
       return `<div class="panel"><p class="q">Nimmst du den Skat auf?</p><div class="row">${btn("hand", "Hand spielen")}${btn("pick", "Skat aufnehmen", "main")}</div></div>`;
     }
+    if (!S.game) return `<div class="panel"><p class="q">Eingepasst</p></div>`;
     let o = "";
     if (S.game.ouv && S.decl !== 0) o = `<div class="open" aria-label="Offene Karten von ${NAMES[S.decl]}">${order(S.hands[S.decl]).map(c => card(c)).join("")}</div>`;
     const w = S.trick.length ? K.trickWinner(S.trick, S.game.t) : -1;
