@@ -23,7 +23,10 @@ Du kannst auch einfach im Browser spielen. Entscheide dich am besten für einen 
 - **Karte spielen:** Tippe sie an. Spielbare Karten sind gelb umrandet, die anderen abgedunkelt.
 - **Letzter Stich:** Du kannst ihn ansehen, solange du im laufenden Stich noch keine Karte gespielt hast.
 - **Tipp:** Schlägt dir einen Zug vor, auch beim Reizen und Drücken. Der Tipp kennt nur, was du auch weißt, und kann falsch liegen.
-- **Punkteliste:** Zeigt alle Spiele, das neueste oben.
+- **Wer spielt:** Der Alleinspieler ist gelb hinterlegt, mit dem angesagten Spiel. Spielst du selbst, ist deine Zeile gelb.
+- **Punkte:** Zeigt die Liste aller Spiele, das neueste oben.
+- **Optionen, Schwierigkeit:** Leicht, Mittel oder Schwer. Gilt ab dem nächsten Zug der Gegner.
+- **Optionen, Partie neu starten:** Löscht nach einer Rückfrage die Punkteliste und das laufende Spiel. Die Schwierigkeit bleibt.
 
 Du kannst die App jederzeit schließen. Das Spiel geht an derselben Stelle weiter.
 
@@ -80,3 +83,5 @@ Gewonnene Spiele zählen den Spielwert, verlorene das Doppelte als Minus.
 ## Computergegner
 
 Anna und Ben kennen nur ihre eigenen Karten und das, was am Tisch offen zu sehen ist. Daraus stellen sie sich viele mögliche Kartenverteilungen vor, spielen sie durch und wählen den Zug, der im Schnitt am besten abschneidet. Als Gegenspieler rechnen sie als Team.
+
+Die Schwierigkeit bestimmt, wie viele Verteilungen sie durchdenken: je weniger, desto mehr Fehler. Schummeln tun sie auf keiner Stufe, und der Tipp rechnet immer mit voller Stärke.

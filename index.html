@@ -26,6 +26,8 @@ button { font: inherit; color: inherit; touch-action: manipulation; -webkit-tap-
 .foes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .foe { background: var(--felt); border: 2px solid transparent; border-radius: 10px; padding: 7px 10px; min-width: 0; }
 .foe.on { border-color: var(--gold); }
+.foe.solo, .status.solo { background: var(--gold); color: var(--ink); } .foe.solo small, .status.solo span { color: var(--ink); font-weight: 600; } .foe.solo div { white-space: normal; } .foe.solo.on { border-color: #fff; }
+.status.solo { border-radius: 10px; padding: 4px 8px; }
 .foe b { font-size: 18px; } .foe div { white-space: nowrap; }
 .foe small { color: var(--soft); font-size: 14px; }
 .foe div { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
@@ -61,6 +63,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; -webkit-tap-
 dialog { border: 0; border-radius: 16px; background: var(--cream); color: var(--ink); width: min(94vw, 520px); max-height: 90vh; padding: 18px; overflow: auto; }
 dialog::backdrop { background: rgba(5, 20, 16, .72); }
 dialog h2 { margin: 0 0 10px; font-size: 24px; line-height: 1.2; } dialog p { margin: 0 0 10px; }
+dialog .chips .b { margin: 0; } dialog .b[aria-pressed=true] { background: var(--felt); color: var(--cream); border-color: var(--felt); } dialog .note { margin: 6px 0 16px; font-size: 15px; }
 dialog .b { width: 100%; border-color: #8a8577; margin-top: 6px; } dialog .b.main { border-color: var(--gold); }
 dialog .cards { display: flex; gap: 8px; margin: 0 0 12px; --w: min(20vw, 84px); } dialog .cards div { text-align: center; font-size: 15px; }
 dialog .card { box-shadow: 0 0 0 1px #b9b29d; } dialog .win { box-shadow: 0 0 0 4px #c98a12; }
@@ -592,11 +595,12 @@ const Skat = (() => {
     const best = () => { const c = act.reduce((a, b) => mean(b) > mean(a) ? b : a); return { t: c.t, ouv: !!c.ouv, drop: cards(h12 & ~c.keep), val: c.val, exp: mean(c) }; };
     return { step, best, n: () => rounds };
   }
-  const MAXN = { card: 160, bid: 60, drop: 200 };
-  function search(v) {
+  // Schwierigkeit: wie viele Kartenverteilungen durchdacht werden. Gereizt wird immer mit voller Sorgfalt.
+  const MAXN = [{ card: 1, bid: 60, drop: 12 }, { card: 8, bid: 60, drop: 12 }, { card: 160, bid: 60, drop: 200 }];
+  function search(v, level = 2) {
     const kind = v.phase === "play" ? "card" : v.phase === "drop" ? "drop" : "bid";
     const s = kind === "card" ? cardSearch(v) : kind === "drop" ? dropSearch(v) : bidSearch(v);
-    return { kind, max: MAXN[kind], step: s.step, best: s.best, n: s.n };
+    return { kind, max: MAXN[level][kind], step: s.step, best: s.best, n: s.n };
   }
   // Aus dem Rechenergebnis wird ein Spielzug
   function toAction(S, kind, r) {
@@ -626,6 +630,7 @@ const Skat = (() => {
   const signed = n => n > 0 ? "+" + n : n < 0 ? "−" + -n : "0";
 
   /* ---------- Speichern: nur ergänzen, nie löschen ---------- */
+  const LEVELS = ["Leicht", "Mittel", "Schwer"], level = () => [0, 1, 2].includes(data.level) ? data.level : 2;
   let data = { v: 1, dealer: 2, list: [], game: null }, storeOk = true;
   function load() {
     let raw = null; try { raw = localStorage.getItem(KEY); } catch (e) { storeOk = false; }
@@ -657,7 +662,7 @@ const Skat = (() => {
   // Rechnet in kleinen Stücken, damit die Bedienung flüssig bleibt
   async function think(p, my) {
     const cacheable = S.phase === "bid"; if (cacheable && memo[p]) return ["bid", memo[p]];
-    const s = K.search(K.view(S, p)), t0 = performance.now(); let end = false;
+    const s = K.search(K.view(S, p), p === 0 ? 2 : level()), t0 = performance.now(); let end = false;
     while (!end && s.n() < s.max && performance.now() - t0 < 550) {
       const t1 = performance.now(); do end = s.step(); while (!end && s.n() < s.max && performance.now() - t1 < 14);
       await wait(0); if (my !== run) return null;
@@ -690,16 +695,17 @@ const Skat = (() => {
 
   /* ---------- Texte ---------- */
   const gname = g => K.GAMES[g.t] + (g.ouv ? " ouvert" : "") + (g.hand ? " Hand" : "") + (g.swa ? ", Schwarz angesagt" : g.sa ? ", Schneider angesagt" : "");
+  const short = g => gname({ t: g.t, ouv: g.ouv, hand: g.hand });
   const seat = p => p === S.dealer ? "Geber" : p === K.next(S.dealer) ? "Vorhand" : "Mittelhand";
   function status() {
     let a = "", b = "";
     if (S.phase === "bid") { a = "Reizen"; b = "Du bist " + (S.dealer === 0 ? "Geber, also Hinterhand" : seat(0)) + (S.say[0] ? " · du: " + S.say[0] : ""); }
     else if (S.phase === "skat" || S.phase === "drop") { a = S.decl === 0 ? "Du spielst allein" : NAMES[S.decl] + " spielt allein"; b = "Gereizt: " + S.bid.val; }
     else if (!S.game) { a = "Eingepasst"; b = "Niemand wollte spielen."; }
-    else { a = gname(S.game); b = (S.decl === 0 ? "Du spielst allein" : NAMES[S.decl] + " gegen dich und " + NAMES[3 - S.decl]) + " · gereizt " + S.bid.val; }
-    if (S.phase === "play" && K.turn(S) === 0) a += " – du bist dran";
+    else { a = (S.decl === 0 ? "Du spielst " : NAMES[S.decl] + " spielt ") + gname(S.game); b = "Gereizt: " + S.bid.val; }
+    if (S.phase === "play" && K.turn(S) === 0 && !ui.msg) b = "Du bist dran · " + b;
     if (ui.msg) b = ui.msg; if (!storeOk) b = "Achtung: Der Browser speichert den Spielstand gerade nicht.";
-    return `<div class="status" aria-live="polite"><b>${a}</b><span class="${ui.msg || !storeOk ? "warn" : ""}">${b}</span></div>`;
+    return `<div class="status ${S.decl === 0 && S.phase !== "bid" ? "solo" : ""}" aria-live="polite"><b>${a}</b><span class="${ui.msg || !storeOk ? "warn" : ""}">${b}</span></div>`;
   }
   function order(h) {
     const t = S.game ? S.game.t : ui.t >= 0 ? ui.t : 4, n = [3, 2, 1, 0];
@@ -711,8 +717,9 @@ const Skat = (() => {
   const btn = (act, label, cls = "", extra = "") => `<button class="b ${cls}" data-a="${act}" ${extra}>${label}</button>`;
   function foe(p) {
     const on = K.turn(S) === p; let role = "";
-    if (S.phase === "bid") role = S.say[p] || (on ? "überlegt" : ""); else if (S.decl === p) role = "spielt allein"; else if (S.phase === "play") role = S.decl === 0 ? "Gegner" : "Partner";
-    return `<div class="foe ${on ? "on" : ""}"><div><b>${NAMES[p]}</b><span>${role}</span></div><div><small>${seat(p)}</small><small>${S.hands[p].length} Karten</small></div></div>`;
+    if (S.phase === "bid") role = S.say[p] || (on ? "überlegt" : ""); else if (S.decl === p) role = ""; else if (S.phase === "play") role = S.decl === 0 ? "Gegner" : "Partner";
+    const solo = S.decl === p && S.phase !== "bid", sub = solo ? "spielt " + (S.game ? short(S.game) : "allein") : seat(p);
+    return `<div class="foe ${on ? "on" : ""} ${solo ? "solo" : ""}"><div><b>${NAMES[p]}</b>${solo ? `<small>${S.hands[p].length} Karten</small>` : `<span>${role}</span>`}</div><div><small>${sub}</small>${solo ? "" : `<small>${S.hands[p].length} Karten</small>`}</div></div>`;
   }
   function choose(hand) {
     const g = { t: ui.t, ouv: ui.ouv, hand, sa: ui.ann > 0, swa: ui.ann > 1 };
@@ -750,7 +757,7 @@ const Skat = (() => {
   function render() {
     const mine = S.phase === "play" && K.turn(S) === 0, ok = mine ? K.playable(S, 0) : [], h = order(S.hands[0]);
     const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.a : null;
-    app.innerHTML = `<nav class="bar">${btn("list", "Punkteliste")}<a class="b" href="${HELP}" target="_blank" rel="noopener">Hilfe</a></nav>
+    app.innerHTML = `<nav class="bar">${btn("list", "Punkte")}${btn("opt", "Optionen")}<a class="b" href="${HELP}" target="_blank" rel="noopener">Hilfe</a></nav>
       ${ui.hand ? "" : `<div class="foes">${foe(1)}${foe(2)}</div>`}<section class="table">${table()}</section>${status()}
       <section class="hand ${h.length > 10 ? "twelve" : ""}" aria-label="Deine Karten">${h.map(c => { const cls = mine ? (ok.includes(c) ? "ok" : "no") : S.phase === "drop" && ui.sel.includes(c) ? "sel" : "";
         return `<button class="card ${c < 16 ? "r" : ""} ${cls} ${ui.tip === c ? "tip" : ""}" data-a="c:${c}" aria-label="${cname(c)}${cls === "sel" ? ", zum Drücken gewählt" : cls === "no" ? ", nicht spielbar" : ""}">${face(c)}</button>`; }).join("")}</section>
@@ -766,6 +773,13 @@ const Skat = (() => {
     const sum = [0, 0, 0], rows = data.list.map((e, i) => { if (e.p) return `<tr><td>${i + 1}</td><td>Eingepasst</td><td>–</td><td>–</td><td>–</td></tr>`;
       sum[e.d] += e.s; return `<tr><td>${i + 1}</td><td>${gname(e)}</td>${[0, 1, 2].map(p => `<td class="${p === e.d && e.s < 0 ? "minus" : ""}">${p === e.d ? signed(e.s) : ""}</td>`).join("")}</tr>`; }).reverse();
     show(`<h2>Punkteliste</h2>${rows.length ? `<table><thead><tr><th>Nr.</th><th>Spiel</th>${NAMES.map(n => `<th>${n}</th>`).join("")}</tr></thead><tbody><tr class="sum"><td></td><td>Gesamt</td>${sum.map(s => `<td>${signed(s).replace("+", "")}</td>`).join("")}</tr>${rows.join("")}</tbody></table>` : "<p>Noch kein Spiel beendet.</p>"}${btn("close", "Schließen", "main")}`, "list");
+  }
+  function showOptions() {
+    show(`<h2>Optionen</h2><p>Schwierigkeit der Computergegner:</p><div class="chips three">${LEVELS.map((x, i) => btn("lv:" + i, x, "", `aria-pressed="${level() === i}"`)).join("")}</div><p class="note">Gilt sofort ab dem nächsten Zug.</p>
+      <p>Alles auf Anfang, mit leerer Punkteliste:</p>${btn("ask", "Partie neu starten")}${btn("close", "Schließen", "main")}`, "opt");
+  }
+  function askRestart() {
+    show(`<h2>Partie neu starten?</h2><p>Die Punkteliste${data.list.length ? ` mit ${data.list.length} ${data.list.length === 1 ? "Spiel" : "Spielen"}` : ""} und das laufende Spiel werden gelöscht. Das lässt sich nicht rückgängig machen.</p>${btn("restart", "Ja, neu starten")}${btn("opt", "Abbrechen", "main")}`, "opt");
   }
   function result() {
     render(); const r = S.res, g = S.game;
@@ -790,6 +804,8 @@ const Skat = (() => {
     const el = e.target.closest("[data-a]"); if (!el || el.disabled) return; const [a, x, y] = el.dataset.a.split(":");
     const my = K.turn(S) === 0;
     if (a === "list" || a === "list2") showList(); else if (a === "last") { if (mayLook()) showLast(); }
+    else if (a === "opt") showOptions(); else if (a === "lv") { data.level = +x; save(); showOptions(); } else if (a === "ask") askRestart();
+    else if (a === "restart") { run++; data.list = []; data.dealer = 2; dlg.dataset.k = ""; dlg.close(); start(); }
     else if (a === "close") dlg.close(); else if (a === "result") result(); else if (a === "next") { if (S.phase !== "done") return; dlg.dataset.k = ""; dlg.close(); start(); }
     else if (!my) return; else if (a === "tip") tip();
     else if (a === "yes" || a === "no") human({ k: "say", yes: a === "yes" }); else if (a === "pick") human({ k: "pick" });
@@ -801,7 +817,7 @@ const Skat = (() => {
       else if (S.phase === "play") { if (K.playable(S, 0).includes(c)) human({ k: "card", c }); else { const g = K.GRP[S.game.t * 32 + S.trick[0].c]; ui.msg = "Du musst " + (g === 4 ? "Trumpf" : SUITS[g]) + " bedienen."; render(); } } }
   }
   app.addEventListener("click", onTap); dlg.addEventListener("click", onTap);
-  dlg.addEventListener("close", () => { if (S.phase === "done" && dlg.dataset.k === "list") result(); });
+  dlg.addEventListener("close", () => { if (S.phase === "done" && ["list", "opt"].includes(dlg.dataset.k)) result(); });
   function resume() {
     S = data.game; clearUi(); memo = [null, null, null]; if (dlg.open) { dlg.dataset.k = ""; dlg.close(); }
     try { if (!S) throw 0; render(); go(); } catch (e) { start(); }
